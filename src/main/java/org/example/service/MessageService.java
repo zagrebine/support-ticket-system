@@ -1,7 +1,9 @@
 package org.example.service;
 
-import org.example.dao.MessageDAO;
-import org.example.dao.TicketDAO;
+import org.example.dao.HibernateMessageRepository;
+import org.example.dao.HibernateTicketRepository;
+import org.example.dao.MessageRepository;
+import org.example.dao.TicketRepository;
 import org.example.model.Message;
 import org.example.model.Ticket;
 import org.example.model.User;
@@ -10,46 +12,33 @@ import java.util.List;
 
 public class MessageService {
 
-    private final MessageDAO messageDAO;
-    private final TicketDAO ticketDAO;
+    private final MessageRepository messageDAO;
+    private final TicketRepository ticketDAO;
 
     public MessageService() {
-        this.messageDAO = new MessageDAO();
-        this.ticketDAO = new TicketDAO();
+        this(
+                new HibernateMessageRepository(),
+                new HibernateTicketRepository()
+        );
     }
 
-    // Отправка сообщения
-    public boolean sendMessage(User user, Long ticketId, String content) {
-        if (user == null || user.getId() == null) {
-            throw new IllegalArgumentException("Пользователь не авторизован");
-        }
+    public MessageService(
+            MessageRepository messageDAO,
+            TicketRepository ticketDAO
+    ) {
+        this.messageDAO = messageDAO;
+        this.ticketDAO = ticketDAO;
+    }
 
-        if (ticketId == null || ticketId <= 0) {
-            throw new IllegalArgumentException("Некорректный ID заявки");
-        }
+    public boolean sendMessage(User user, Long ticketId, String content) {
+        validateUser(user);
+        validateTicketId(ticketId);
 
         if (content == null || content.isBlank()) {
             throw new IllegalArgumentException("Введите текст сообщения");
         }
 
-        Ticket ticket = ticketDAO.findById(ticketId);
-
-        if (ticket == null) {
-            throw new IllegalArgumentException("Заявка не найдена");
-        }
-
-        if ("USER".equals(user.getRole())) {
-            if (!ticket.getCreatorId().equals(user.getId())) {
-                throw new IllegalArgumentException("У вас нет доступа к этой заявке");
-            }
-        } else if ("SUPPORT".equals(user.getRole())) {
-            if (ticket.getAssigneeId() == null ||
-                    !ticket.getAssigneeId().equals(user.getId())) {
-                throw new IllegalArgumentException("Вы не назначены на эту заявку");
-            }
-        } else {
-            throw new IllegalArgumentException("Недостаточно прав");
-        }
+        getAccessibleTicket(user, ticketId);
 
         Message message = new Message(
                 ticketId,
@@ -64,16 +53,28 @@ public class MessageService {
         return true;
     }
 
-    // Получение истории сообщений
     public List<Message> getMessages(User user, Long ticketId) {
+        validateUser(user);
+        validateTicketId(ticketId);
+
+        getAccessibleTicket(user, ticketId);
+
+        return messageDAO.findByTicketId(ticketId);
+    }
+
+    private void validateUser(User user) {
         if (user == null || user.getId() == null) {
             throw new IllegalArgumentException("Пользователь не авторизован");
         }
+    }
 
+    private void validateTicketId(Long ticketId) {
         if (ticketId == null || ticketId <= 0) {
             throw new IllegalArgumentException("Некорректный ID заявки");
         }
+    }
 
+    private Ticket getAccessibleTicket(User user, Long ticketId) {
         Ticket ticket = ticketDAO.findById(ticketId);
 
         if (ticket == null) {
@@ -82,17 +83,21 @@ public class MessageService {
 
         if ("USER".equals(user.getRole())) {
             if (!ticket.getCreatorId().equals(user.getId())) {
-                throw new IllegalArgumentException("У вас нет доступа к этой заявке");
+                throw new IllegalArgumentException(
+                        "У вас нет доступа к этой заявке"
+                );
             }
         } else if ("SUPPORT".equals(user.getRole())) {
             if (ticket.getAssigneeId() == null ||
                     !ticket.getAssigneeId().equals(user.getId())) {
-                throw new IllegalArgumentException("Вы не назначены на эту заявку");
+                throw new IllegalArgumentException(
+                        "Вы не назначены на эту заявку"
+                );
             }
         } else {
             throw new IllegalArgumentException("Недостаточно прав");
         }
 
-        return messageDAO.findByTicketId(ticketId);
+        return ticket;
     }
 }

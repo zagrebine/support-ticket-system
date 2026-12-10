@@ -1,32 +1,51 @@
 package org.example.service;
 
-import org.example.dao.TicketDAO;
-import org.example.dao.UserDAO;
+import org.example.dao.HibernateTicketRepository;
+import org.example.dao.HibernateUserRepository;
+import org.example.dao.TicketRepository;
+import org.example.dao.UserRepository;
 import org.example.model.Ticket;
+import org.example.model.TicketFactory;
+import org.example.model.TicketStatus;
 import org.example.model.User;
 
 import java.util.List;
 
 public class TicketService {
 
-    private final TicketDAO ticketDAO;
-    private final UserDAO userDAO;
+    private final TicketRepository ticketDAO;
+    private final UserRepository userDAO;
 
     public TicketService() {
-        this.ticketDAO = new TicketDAO();
-        this.userDAO = new UserDAO();
+        this(
+                new HibernateTicketRepository(),
+                new HibernateUserRepository()
+        );
     }
 
-    // Создание заявки
-    public boolean createTicket(User user, String title, String description,
-                                String category, String priority) {
+    public TicketService(
+            TicketRepository ticketDAO,
+            UserRepository userDAO
+    ) {
+        this.ticketDAO = ticketDAO;
+        this.userDAO = userDAO;
+    }
 
+    public boolean createTicket(
+            User user,
+            String title,
+            String description,
+            String category,
+            String priority
+    ) {
         if (user == null || user.getId() == null) {
             throw new IllegalArgumentException("Пользователь не авторизован");
         }
 
         if (!"USER".equals(user.getRole())) {
-            throw new IllegalArgumentException("Создавать заявки могут только пользователи");
+            throw new IllegalArgumentException(
+                    "Создавать заявки могут только пользователи"
+            );
         }
 
         if (title == null || title.isBlank()) {
@@ -34,24 +53,27 @@ public class TicketService {
         }
 
         if (title.length() > 200) {
-            throw new IllegalArgumentException("Название не должно превышать 200 символов");
+            throw new IllegalArgumentException(
+                    "Название не должно превышать 200 символов"
+            );
         }
 
         if (description == null || description.isBlank()) {
             throw new IllegalArgumentException("Введите описание заявки");
         }
 
-        if (!List.of("HARDWARE", "SOFTWARE", "NETWORK", "OTHER").contains(category)) {
+        if (!List.of("HARDWARE", "SOFTWARE", "NETWORK", "OTHER")
+                .contains(category)) {
             throw new IllegalArgumentException("Некорректная категория заявки");
         }
 
-        if (!List.of("LOW", "MEDIUM", "HIGH", "CRITICAL").contains(priority)) {
+        if (!List.of("LOW", "MEDIUM", "HIGH", "CRITICAL")
+                .contains(priority)) {
             throw new IllegalArgumentException("Некорректный приоритет заявки");
         }
 
-        Ticket ticket = new Ticket(
+        Ticket ticket = TicketFactory.create(
                 user.getId(),
-                null,
                 title.trim(),
                 description.trim(),
                 category,
@@ -65,7 +87,6 @@ public class TicketService {
         return true;
     }
 
-    // Получение заявок пользователя
     public List<Ticket> getMyTickets(User user) {
         if (user == null || user.getId() == null) {
             throw new IllegalArgumentException("Пользователь не авторизован");
@@ -78,7 +99,6 @@ public class TicketService {
         return ticketDAO.findByCreatorId(user.getId());
     }
 
-    // Получение всех заявок
     public List<Ticket> getAllTickets(User user) {
         if (user == null || !"SUPPORT".equals(user.getRole())) {
             throw new IllegalArgumentException("Недостаточно прав");
@@ -87,7 +107,6 @@ public class TicketService {
         return ticketDAO.findAll();
     }
 
-    // Получение заявок, назначенных сотруднику
     public List<Ticket> getAssignedTickets(User user) {
         if (user == null || user.getId() == null ||
                 !"SUPPORT".equals(user.getRole())) {
@@ -97,7 +116,6 @@ public class TicketService {
         return ticketDAO.findByAssigneeId(user.getId());
     }
 
-    // Поиск заявки по ID
     public Ticket getTicketById(User user, Long ticketId) {
         if (user == null || user.getId() == null) {
             throw new IllegalArgumentException("Пользователь не авторизован");
@@ -115,7 +133,9 @@ public class TicketService {
 
         if ("USER".equals(user.getRole()) &&
                 !ticket.getCreatorId().equals(user.getId())) {
-            throw new IllegalArgumentException("У вас нет доступа к этой заявке");
+            throw new IllegalArgumentException(
+                    "У вас нет доступа к этой заявке"
+            );
         }
 
         if (!"USER".equals(user.getRole()) &&
@@ -126,10 +146,14 @@ public class TicketService {
         return ticket;
     }
 
-    // Назначение сотрудника на заявку
     public boolean assignSupport(User user, Long ticketId, Long supportId) {
         if (user == null || !"SUPPORT".equals(user.getRole())) {
             throw new IllegalArgumentException("Недостаточно прав");
+        }
+
+        if (ticketId == null || ticketId <= 0 ||
+                supportId == null || supportId <= 0) {
+            throw new IllegalArgumentException("Некорректный ID");
         }
 
         if (ticketDAO.findById(ticketId) == null) {
@@ -139,7 +163,9 @@ public class TicketService {
         User support = userDAO.findById(supportId);
 
         if (support == null || !"SUPPORT".equals(support.getRole())) {
-            throw new IllegalArgumentException("Сотрудник поддержки не найден");
+            throw new IllegalArgumentException(
+                    "Сотрудник поддержки не найден"
+            );
         }
 
         if (!ticketDAO.assignSupport(ticketId, supportId)) {
@@ -149,22 +175,28 @@ public class TicketService {
         return true;
     }
 
-    // Изменение статуса заявки
     public boolean updateStatus(User user, Long ticketId, String status) {
         if (user == null || !"SUPPORT".equals(user.getRole())) {
             throw new IllegalArgumentException("Недостаточно прав");
         }
 
-        if (ticketDAO.findById(ticketId) == null) {
+        if (ticketId == null || ticketId <= 0) {
+            throw new IllegalArgumentException("Некорректный ID заявки");
+        }
+
+        Ticket ticket = ticketDAO.findById(ticketId);
+
+        if (ticket == null) {
             throw new IllegalArgumentException("Заявка не найдена");
         }
 
-        if (!List.of("OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED").contains(status)) {
-            throw new IllegalArgumentException("Некорректный статус заявки");
-        }
+        TicketStatus newStatus = TicketStatus.fromString(status);
+        ticket.changeStatus(newStatus);
 
-        if (!ticketDAO.updateStatus(ticketId, status)) {
-            throw new IllegalStateException("Не удалось изменить статус заявки");
+        if (!ticketDAO.updateStatus(ticketId, ticket.getStatus())) {
+            throw new IllegalStateException(
+                    "Не удалось изменить статус заявки"
+            );
         }
 
         return true;

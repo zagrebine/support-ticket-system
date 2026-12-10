@@ -1,30 +1,56 @@
+
 package org.example.model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 
+@Entity
+@Table(name = "users")
 public class User {
-    private final Long id;
-    private final String email;
-    private final String passwordHash;
-    private final String role;
-    private final LocalDateTime createdAt;
 
-    // Конструктор для нового пользователя
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "email", nullable = false, unique = true, length = 254)
+    private String email;
+
+    @Column(name = "password_hash", nullable = false, length = 255)
+    private String passwordHash;
+
+    @Column(name = "role", nullable = false, length = 20)
+    private String role;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    protected User() {
+    }
+
     public User(String email, String passwordHash, String role) {
-        this.id = null;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.createdAt = null;
     }
 
-    // Конструктор для пользователя из БД
-    public User(Long id, String email, String passwordHash, String role, LocalDateTime createdAt) {
+    public User(Long id, String email, String passwordHash,
+                String role, LocalDateTime createdAt) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.createdAt = createdAt;
+        this.createdAt = createdAt == null
+                ? null
+                : createdAt.atZone(ZoneId.systemDefault()).toOffsetDateTime();
     }
 
     public Long getId() {
@@ -44,6 +70,10 @@ public class User {
     }
 
     public LocalDateTime getCreatedAt() {
+        return createdAt == null ? null : createdAt.toLocalDateTime();
+    }
+
+    public OffsetDateTime getCreatedAtOffset() {
         return createdAt;
     }
 
@@ -53,7 +83,7 @@ public class User {
                 "id=" + id +
                 ", email='" + email + '\'' +
                 ", role='" + role + '\'' +
-                ", createdAt=" + createdAt +
+                ", createdAt=" + getCreatedAt() +
                 '}';
     }
 }

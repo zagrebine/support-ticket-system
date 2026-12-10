@@ -5,7 +5,7 @@ import org.example.model.User;
 
 import java.sql.*;
 
-public class UserDAO {
+public class UserDAO implements UserRepository{
 
     public boolean save(User user){
         String sql = """
